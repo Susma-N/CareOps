@@ -8,8 +8,9 @@ Workers claim pending/retryable events in a short transaction, commit, execute H
 outside any transaction, and record completion/backoff retry in a second short transaction.
 """
 from datetime import timedelta
+import asyncio
 import logging
-from typing import Optional
+from typing import Iterable, Optional
 import uuid
 
 from sqlalchemy import or_, select, update
@@ -23,6 +24,10 @@ from app.integrations.providers import send_email, send_sms
 from app.models.models import AutomationLog, Integration, Message, OutboxEvent
 
 logger = logging.getLogger(__name__)
+
+# Interrupted `processing` events become eligible for safe reclamation after this lease window.
+# Must remain well above the 10s provider HTTP timeout so live calls are never stolen.
+STALE_PROCESSING_TIMEOUT_SECONDS = 300
 
 
 async def enqueue_outbox_event(
@@ -54,10 +59,49 @@ async def enqueue_outbox_event(
         async with db.begin_nested():
             db.add(evt)
             await db.flush()
+        db.info.setdefault("_pending_outbox_ids", []).append(evt.id)
         return evt
     except IntegrityError:
         # Duplicate idempotency key raced concurrently — safely ignore
         return None
+
+
+# Keep strong references to in-flight background tasks so GC cannot cancel them prematurely.
+_INLINE_OUTBOX_TASKS: set[asyncio.Task] = set()
+
+
+async def _run_inline_outbox_batch(event_ids: list[uuid.UUID], session_factory) -> None:
+    for eid in event_ids:
+        try:
+            await process_outbox_event(eid, session_factory=session_factory)
+        except Exception as exc:
+            # Event remains persisted in `outbox_events` for retry/recovery; never log payloads/secrets.
+            logger.error(f"Inline outbox dispatch failed for {eid}: {type(exc).__name__}")
+
+
+def schedule_inline_outbox_dispatch(
+    event_ids: Iterable[uuid.UUID],
+    *,
+    session_factory=AsyncSessionLocal,
+) -> Optional[asyncio.Task]:
+    """
+    Schedule best-effort inline outbox dispatch strictly AFTER the caller's DB commit.
+    Used when REDIS_URL / Celery workers are not configured (e.g., free-tier staging).
+    Uses a fresh DB session per event via `process_outbox_event` and relies on its atomic
+    conditional claim so concurrent dispatches can never send the same event twice.
+    """
+    ids = list(dict.fromkeys(event_ids))
+    if not ids:
+        return None
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        logger.warning("No running event loop; leaving outbox events pending for recovery.")
+        return None
+    task = loop.create_task(_run_inline_outbox_batch(ids, session_factory))
+    _INLINE_OUTBOX_TASKS.add(task)
+    task.add_done_callback(_INLINE_OUTBOX_TASKS.discard)
+    return task
 
 
 def _compute_backoff_seconds(attempts: int) -> int:
@@ -82,10 +126,56 @@ async def _load_decrypted_integration(
         return {}, str(exc)
 
 
+async def reclaim_stale_processing_events(
+    *,
+    stale_after_seconds: int = STALE_PROCESSING_TIMEOUT_SECONDS,
+    session_factory=AsyncSessionLocal,
+) -> dict:
+    """
+    Reclaim outbox events left stuck in `processing` after a crash or interrupted dispatch.
+    - If attempts < max_attempts: reset to `pending` so retry/backoff logic can pick them up.
+    - If attempts >= max_attempts: transition to `failed` so they do not stay stuck forever.
+    """
+    now = utc_now_naive()
+    cutoff = now - timedelta(seconds=stale_after_seconds)
+    async with session_factory() as db:
+        res_retry = await db.execute(
+            update(OutboxEvent)
+            .where(
+                OutboxEvent.status == "processing",
+                OutboxEvent.updated_at <= cutoff,
+                OutboxEvent.attempts < OutboxEvent.max_attempts,
+            )
+            .values(
+                status="pending",
+                next_retry_at=now,
+                last_error="Reclaimed after interrupted processing lease.",
+                updated_at=now,
+            )
+        )
+        res_failed = await db.execute(
+            update(OutboxEvent)
+            .where(
+                OutboxEvent.status == "processing",
+                OutboxEvent.updated_at <= cutoff,
+                OutboxEvent.attempts >= OutboxEvent.max_attempts,
+            )
+            .values(
+                status="failed",
+                processed_at=now,
+                last_error="Interrupted after maximum retry attempts.",
+                updated_at=now,
+            )
+        )
+        await db.commit()
+    return {"requeued": res_retry.rowcount or 0, "failed": res_failed.rowcount or 0}
+
+
 async def process_outbox_event(
     event_id: uuid.UUID,
     *,
     session_factory=AsyncSessionLocal,
+    stale_after_seconds: int = STALE_PROCESSING_TIMEOUT_SECONDS,
 ) -> dict:
     """
     Process a single OutboxEvent using short DB transactions:
@@ -94,14 +184,19 @@ async def process_outbox_event(
       Tx 2: Persist final status, backoff retry if failed, and update linked Message/AutomationLog
     """
     now = utc_now_naive()
+    stale_cutoff = now - timedelta(seconds=stale_after_seconds)
     async with session_factory() as db:
-        # Atomic conditional claim prevents two concurrent workers from dispatching the same event.
+        # Atomic conditional claim prevents two concurrent workers from dispatching the same event,
+        # while allowing reclamation of stale `processing` leases left by an interrupted worker.
         claim_res = await db.execute(
             update(OutboxEvent)
             .where(
                 OutboxEvent.id == event_id,
-                OutboxEvent.status == "pending",
                 OutboxEvent.attempts < OutboxEvent.max_attempts,
+                or_(
+                    OutboxEvent.status == "pending",
+                    (OutboxEvent.status == "processing") & (OutboxEvent.updated_at <= stale_cutoff),
+                ),
             )
             .values(
                 status="processing",
@@ -111,9 +206,18 @@ async def process_outbox_event(
         )
         if not claim_res.rowcount:
             existing = await db.scalar(select(OutboxEvent).where(OutboxEvent.id == event_id))
-            if existing and existing.status == "pending" and existing.attempts >= existing.max_attempts:
+            if (
+                existing
+                and (
+                    existing.status == "pending"
+                    or (existing.status == "processing" and existing.updated_at <= stale_cutoff)
+                )
+                and existing.attempts >= existing.max_attempts
+            ):
                 existing.status = "failed"
+                existing.processed_at = now
                 existing.last_error = existing.last_error or "Maximum retry attempts reached."
+                existing.updated_at = now
                 await db.commit()
                 return {"id": str(event_id), "status": "failed"}
             await db.rollback()
@@ -136,35 +240,40 @@ async def process_outbox_event(
         await db.commit()
 
     # External call strictly OUTSIDE any database transaction
-    if cred_err:
-        result = {"sent": False, "status": "failed", "detail": cred_err}
-    elif ev_type in ("send_email", "send_invite_email"):
-        to_email = payload.get("to") or ""
-        if not to_email:
-            result = {"sent": False, "status": "failed", "detail": "Missing recipient email"}
+    try:
+        if cred_err:
+            result = {"sent": False, "status": "failed", "detail": cred_err}
+        elif ev_type in ("send_email", "send_invite_email"):
+            to_email = payload.get("to") or ""
+            if not to_email:
+                result = {"sent": False, "status": "failed", "detail": "Missing recipient email"}
+            else:
+                result = await send_email(
+                    to_email,
+                    payload.get("subject") or "Update from CareOps",
+                    payload.get("body") or "",
+                    api_key=cfg.get("api_key") or None,
+                    from_email=cfg.get("from_email") or None,
+                    from_name=payload.get("from_name") or None,
+                )
+        elif ev_type == "send_sms":
+            to_phone = payload.get("to") or ""
+            if not to_phone:
+                result = {"sent": False, "status": "failed", "detail": "Missing recipient phone"}
+            else:
+                result = await send_sms(
+                    to_phone,
+                    payload.get("body") or "",
+                    account_sid=cfg.get("account_sid") or None,
+                    auth_token=cfg.get("auth_token") or None,
+                    from_phone=cfg.get("from_phone") or None,
+                )
         else:
-            result = await send_email(
-                to_email,
-                payload.get("subject") or "Update from CareOps",
-                payload.get("body") or "",
-                api_key=cfg.get("api_key") or None,
-                from_email=cfg.get("from_email") or None,
-                from_name=payload.get("from_name") or None,
-            )
-    elif ev_type == "send_sms":
-        to_phone = payload.get("to") or ""
-        if not to_phone:
-            result = {"sent": False, "status": "failed", "detail": "Missing recipient phone"}
-        else:
-            result = await send_sms(
-                to_phone,
-                payload.get("body") or "",
-                account_sid=cfg.get("account_sid") or None,
-                auth_token=cfg.get("auth_token") or None,
-                from_phone=cfg.get("from_phone") or None,
-            )
-    else:
-        result = {"sent": False, "status": "failed", "detail": f"Unknown outbox event_type: {ev_type}"}
+            result = {"sent": False, "status": "failed", "detail": f"Unknown outbox event_type: {ev_type}"}
+    except Exception as exc:
+        # Ensure Tx 2 always transitions the event out of `processing`; never log secrets/payloads.
+        logger.error(f"Unexpected outbox dispatch error for {event_id} ({ev_type}): {type(exc).__name__}")
+        result = {"sent": False, "status": "failed", "detail": f"Unexpected dispatch error: {type(exc).__name__}"}
 
     # Tx 2: Record outcome safely (never log message body or credentials)
     done_at = utc_now_naive()
@@ -172,6 +281,9 @@ async def process_outbox_event(
         evt = await db.scalar(select(OutboxEvent).where(OutboxEvent.id == event_id))
         if not evt:
             return {"id": str(event_id), "status": "missing"}
+        if evt.status != "processing" or evt.attempts != attempts:
+            # Another worker reclaimed or finalized this event; never overwrite a newer attempt.
+            return {"id": str(event_id), "skipped": True}
         if result["sent"]:
             evt.status = "completed"
             evt.processed_at = done_at
@@ -220,8 +332,13 @@ async def dispatch_pending_outbox(
     limit: int = 25,
     *,
     session_factory=AsyncSessionLocal,
+    stale_after_seconds: int = STALE_PROCESSING_TIMEOUT_SECONDS,
 ) -> dict:
-    """Claim and process due pending outbox events."""
+    """Reclaim stale interrupted `processing` events, then claim and process due pending events."""
+    reclaimed = await reclaim_stale_processing_events(
+        stale_after_seconds=stale_after_seconds,
+        session_factory=session_factory,
+    )
     now = utc_now_naive()
     async with session_factory() as db:
         ids = list(
@@ -240,5 +357,11 @@ async def dispatch_pending_outbox(
         )
     outcomes = []
     for eid in ids:
-        outcomes.append(await process_outbox_event(eid, session_factory=session_factory))
-    return {"processed": len(outcomes), "results": outcomes}
+        outcomes.append(
+            await process_outbox_event(
+                eid,
+                session_factory=session_factory,
+                stale_after_seconds=stale_after_seconds,
+            )
+        )
+    return {"processed": len(outcomes), "reclaimed": reclaimed, "results": outcomes}

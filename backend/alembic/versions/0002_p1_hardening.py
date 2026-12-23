@@ -66,19 +66,30 @@ def upgrade() -> None:
         _sqlite_replace_fk_ondelete("bookings", "service_id", "services", "fk_bookings_service_id_restrict", "RESTRICT")
         _sqlite_replace_fk_ondelete("form_submissions", "form_id", "forms", "fk_form_submissions_form_id_restrict", "RESTRICT")
     else:
-        insp = sa.inspect(bind)
-        for fk in insp.get_foreign_keys("bookings"):
-            if fk.get("constrained_columns") == ["service_id"] and fk.get("name"):
-                op.drop_constraint(fk["name"], "bookings", type_="foreignkey")
-        op.create_foreign_key(
-            "fk_bookings_service_id_restrict", "bookings", "services", ["service_id"], ["id"], ondelete="RESTRICT"
-        )
-        for fk in insp.get_foreign_keys("form_submissions"):
-            if fk.get("constrained_columns") == ["form_id"] and fk.get("name"):
-                op.drop_constraint(fk["name"], "form_submissions", type_="foreignkey")
-        op.create_foreign_key(
-            "fk_form_submissions_form_id_restrict", "form_submissions", "forms", ["form_id"], ["id"], ondelete="RESTRICT"
-        )
+        if op.get_context().as_sql:
+            # Offline (--sql) mode cannot inspect a live DB; emit standard PG default constraint names.
+            op.execute("ALTER TABLE bookings DROP CONSTRAINT IF EXISTS bookings_service_id_fkey")
+            op.create_foreign_key(
+                "fk_bookings_service_id_restrict", "bookings", "services", ["service_id"], ["id"], ondelete="RESTRICT"
+            )
+            op.execute("ALTER TABLE form_submissions DROP CONSTRAINT IF EXISTS form_submissions_form_id_fkey")
+            op.create_foreign_key(
+                "fk_form_submissions_form_id_restrict", "form_submissions", "forms", ["form_id"], ["id"], ondelete="RESTRICT"
+            )
+        else:
+            insp = sa.inspect(bind)
+            for fk in insp.get_foreign_keys("bookings"):
+                if fk.get("constrained_columns") == ["service_id"] and fk.get("name"):
+                    op.drop_constraint(fk["name"], "bookings", type_="foreignkey")
+            op.create_foreign_key(
+                "fk_bookings_service_id_restrict", "bookings", "services", ["service_id"], ["id"], ondelete="RESTRICT"
+            )
+            for fk in insp.get_foreign_keys("form_submissions"):
+                if fk.get("constrained_columns") == ["form_id"] and fk.get("name"):
+                    op.drop_constraint(fk["name"], "form_submissions", type_="foreignkey")
+            op.create_foreign_key(
+                "fk_form_submissions_form_id_restrict", "form_submissions", "forms", ["form_id"], ["id"], ondelete="RESTRICT"
+            )
 
 
 def downgrade() -> None:
