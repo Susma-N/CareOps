@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CareOps — Unified Operations Platform</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        brand: { 50:'#f0f4ff',100:'#e0eaff',500:'#4f6ef7',600:'#3b5be8',700:'#2d49cc',900:'#1a2d7a' },
+      }
+    }
+  }
+}
+</script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'DM Sans',system-ui,sans-serif;background:#0f1117;color:#e8ecf4;overflow-x:hidden}
+  ::-webkit-scrollbar{width:5px;height:5px}
+  ::-webkit-scrollbar-track{background:#161b27}
+  ::-webkit-scrollbar-thumb{background:#2a3348;border-radius:99px}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes pulse2{0%,100%{opacity:1}50%{opacity:.35}}
+  @keyframes shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+  @keyframes slideIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+  .fade-up{animation:fadeUp .3s ease both}
+  .fade-up-2{animation:fadeUp .3s .08s ease both}
+  .fade-up-3{animation:fadeUp .3s .16s ease both}
+  .pulse2{animation:pulse2 2s ease infinite}
+  .slide-in{animation:slideIn .22s ease both}
+  .glass{background:rgba(30,37,53,0.7);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+  .grad-text{background:linear-gradient(135deg,#60a5fa,#a78bfa,#f472b6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+  .grad-btn{background:linear-gradient(135deg,#4f6ef7,#7c3aed);transition:all .2s}
+  .grad-btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(79,110,247,.35)}
+  .card-hover{transition:all .2s}
+  .card-hover:hover{transform:translateY(-2px);border-color:#4f6ef7 !important}
+  .nav-item{position:relative;transition:all .2s}
+  .nav-item.active::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:3px;height:60%;background:linear-gradient(180deg,#60a5fa,#a78bfa);border-radius:0 2px 2px 0}
+  input,textarea,select{outline:none;background:#161b27;border:1px solid #2a3348;color:#e8ecf4;border-radius:8px;padding:9px 13px;width:100%;transition:border-color .2s;font-family:inherit;font-size:13px}
+  input:focus,textarea:focus,select:focus{border-color:#4f6ef7;box-shadow:0 0 0 3px rgba(79,110,247,.15)}
+  select option{background:#1e2535}
+  .msg-in{background:#1e2535;border-radius:4px 16px 16px 16px}
+  .msg-out{background:linear-gradient(135deg,#4f6ef7,#7c3aed);border-radius:16px 4px 16px 16px;margin-left:auto}
+  .avatar{display:flex;align-items:center;justify-content:center;border-radius:50%;font-weight:600}
+  .tag{display:inline-flex;align-items:center;gap:3px;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:500}
+  .toast{position:fixed;bottom:24px;right:24px;z-index:9999;background:#1e2535;border:1px solid #2a3348;border-radius:12px;padding:13px 17px;display:flex;align-items:center;gap:10px;box-shadow:0 16px 48px rgba(0,0,0,.5);animation:fadeUp .25s ease;min-width:250px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback, createContext, useContext } = React;
+
+const AppCtx = createContext(null);
+const useApp = () => useContext(AppCtx);
+
+const COLORS = ['#4f6ef7','#7c3aed','#059669','#dc2626','#d97706','#0891b2','#be185d'];
+
+const MOCK_BOOKINGS = [
+  { id:1, client:'Sarah Johnson', service:'Consultation', time:'09:00 AM', date:'Today', status:'confirmed', phone:'+1 555-0101' },
+  { id:2, client:'Marcus Lee', service:'Follow-up', time:'11:30 AM', date:'Today', status:'pending', phone:'+1 555-0102' },
+  { id:3, client:'Priya Sharma', service:'Assessment', time:'02:00 PM', date:'Today', status:'confirmed', phone:'+1 555-0103' },
+  { id:4, client:'Tom Wilson', service:'Consultation', time:'04:00 PM', date:'Today', status:'no_show', phone:'+1 555-0104' },
+  { id:5, client:'Emma Davis', service:'Follow-up', time:'10:00 AM', date:'Tomorrow', status:'confirmed', phone:'+1 555-0105' },
+  { id:6, client:'James Park', service:'Assessment', time:'01:00 PM', date:'Tomorrow', status:'pending', phone:'+1 555-0106' },
+];
+const MOCK_CONVS = [
+  { id:1, name:'Sarah Johnson', last:'Looking forward to my appointment!', time:'2m', unread:1, channel:'sms', color:'#7c3aed' },
+  { id:2, name:'Marcus Lee', last:'Can I reschedule to 1pm?', time:'18m', unread:2, channel:'email', color:'#2563eb' },
+  { id:3, name:'Priya Sharma', last:'Thank you for the reminder 🙏', time:'1h', unread:0, channel:'sms', color:'#059669' },
+  { id:4, name:'Tom Wilson', last:'Sorry I missed my appointment', time:'3h', unread:1, channel:'email', color:'#dc2626' },
+  { id:5, name:'Emma Davis', last:'Completed the intake form!', time:'5h', unread:0, channel:'email', color:'#d97706' },
+];
+const MOCK_MSGS = {
+  1:[{id:1,text:"Hi! Looking forward to my appointment.",time:'10:02 AM',out:false},{id:2,text:"Great! See you at 9 AM. Please bring your ID.",time:'10:05 AM',out:true},{id:3,text:"Will do! Looking forward to it!",time:'10:08 AM',out:false}],
+  2:[{id:1,text:"Hello, I need to reschedule my appointment.",time:'09:30 AM',out:false},{id:2,text:"Of course! What time works best?",time:'09:32 AM',out:true},{id:3,text:"Can I reschedule to 1pm?",time:'09:45 AM',out:false}],
+};
+const MOCK_FORMS = [
+  { id:1, client:'Sarah Johnson', form:'Intake Form', due:'Today', status:'completed' },
+  { id:2, client:'Marcus Lee', form:'Consent Agreement', due:'Today', status:'pending' },
+  { id:3, client:'Priya Sharma', form:'Health Questionnaire', due:'Today', status:'pending' },
+  { id:4, client:'Tom Wilson', form:'Intake Form', due:'Yesterday', status:'overdue' },
+  { id:5, client:'Emma Davis', form:'Follow-up Survey', due:'Tomorrow', status:'completed' },
+];
+const MOCK_INV = [
+  { id:1, name:'Consultation Packs', qty:12, threshold:15, unit:'pcs', critical:false },
+  { id:2, name:'Assessment Forms', qty:3, threshold:20, unit:'pcs', critical:true },
+  { id:3, name:'Sterilization Kits', qty:8, threshold:10, unit:'kits', critical:true },
+  { id:4, name:'Disposable Gloves', qty:45, threshold:30, unit:'boxes', critical:false },
+  { id:5, name:'Office Supplies', qty:22, threshold:10, unit:'sets', critical:false },
+];
+const MOCK_STAFF = [
+  { id:1, name:'Alex Rivera', role:'Senior Staff', email:'alex@careops.io', perms:['inbox','bookings','forms'] },
+  { id:2, name:'Jordan Kim', role:'Receptionist', email:'jordan@careops.io', perms:['inbox','bookings'] },
+  { id:3, name:'Casey Morgan', role:'Coordinator', email:'casey@careops.io', perms:['bookings','forms','inventory'] },
+];
+const MOCK_SERVICES = [
+  { id:1, name:'Initial Consultation', duration:60, price:150, location:'Office', slots:['09:00','10:00','11:00','14:00','15:00'] },
+  { id:2, name:'Follow-up Session', duration:30, price:75, location:'Office', slots:['09:30','11:30','14:30','16:00'] },
+  { id:3, name:'Assessment Package', duration:90, price:220, location:'Office', slots:['10:00','14:00'] },
+];
+
+const STATUS = {
+  confirmed:{ bg:'bg-emerald-500/10', text:'text-emerald-400', dot:'bg-emerald-400', label:'Confirmed' },
+  pending:  { bg:'bg-amber-500/10',   text:'text-amber-400',   dot:'bg-amber-400',   label:'Pending' },
+  completed:{ bg:'bg-blue-500/10',    text:'text-blue-400',    dot:'bg-blue-400',    label:'Completed' },
+  no_show:  { bg:'bg-red-500/10',     text:'text-red-400',     dot:'bg-red-400',     label:'No Show' },
+  overdue:  { bg:'bg-red-500/10',     text:'text-red-400',     dot:'bg-red-400',     label:'Overdue' },
+};
+
+const cls = (...a) => a.filter(Boolean).join(' ');
+
+function StatusBadge({ s }) {
+  const c = STATUS[s] || STATUS.pending;
+  return <span className={cls('tag', c.bg, c.text)}><span className={cls('w-1.5 h-1.5 rounded-full', c.dot)}></span>{c.label}</span>;
+}
+
+function Av({ name, color, size=8 }) {
+  const ini = (name||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  return <div className="avatar flex-shrink-0 text-white" style={{width:`${size*4}px`,height:`${size*4}px`,fontSize:`${size*1.5}px`,background:color||'#4f6ef7'}}>{ini}</div>;
+}
+
+function Toast({ msg, onClose }) {
+  useEffect(()=>{ const t=setTimeout(onClose,3000); return()=>clearTimeout(t); },[]);
+  return <div className="toast"><span style={{fontSize:'20px'}}>{msg.icon||'✅'}</span><div><div style={{fontSize:'13px',fontWeight:600,color:'#fff'}}>{msg.title}</div>{msg.body&&<div style={{fontSize:'11px',color:'#8892a4',marginTop:2}}>{msg.body}</div>}</div></div>;
+}
+
+function Modal({ title, children, onClose }) {
+  return (
+    <div style={{position:'fixed',inset:0,zIndex:50,display:'flex',alignItems:'center',justifyContent:'center',padding:16,background:'rgba(0,0,0,.75)',backdropFilter:'blur(4px)'}}>
+      <div className="fade-up" style={{background:'#1e2535',borderRadius:20,border:'1px solid #2a3348',width:'100%',maxWidth:480,boxShadow:'0 24px 64px rgba(0,0,0,.5)'}}>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'16px 20px',borderBottom:'1px solid #2a3348'}}>
+          <span style={{fontWeight:600,color:'#fff'}}>{title}</span>
+          <button onClick={onClose} style={{width:30,height:30,borderRadius:8,background:'transparent',border:'none',color:'#8892a4',cursor:'pointer',fontSize:16}} onMouseOver={e=>e.target.style.background='rgba(255,255,255,.1)'} onMouseOut={e=>e.target.style.background='transparent'}>✕</button>
+        </div>
+        <div style={{padding:20}}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Btn({ children, onClick, variant='primary', size='md', style:extraStyle={}, disabled=false }) {
+  const pad = size==='sm'?'6px 12px':size==='lg'?'12px 24px':'8px 16px';
+  const fs = size==='sm'?11:13;
+  const base = {padding:pad,fontSize:fs,fontWeight:500,borderRadius:8,border:'none',cursor:disabled?'not-allowed':'pointer',opacity:disabled?.5:1,fontFamily:'inherit',transition:'all .18s',display:'inline-flex',alignItems:'center',gap:4};
+  const styles = {
+    primary:{...base,background:'linear-gradient(135deg,#4f6ef7,#7c3aed)',color:'#fff',...extraStyle},
+    secondary:{...base,background:'#2a3348',color:'#c9d1e0',...extraStyle},
+    ghost:{...base,background:'transparent',color:'#8892a4',...extraStyle},
+    danger:{...base,background:'rgba(239,68,68,.12)',color:'#f87171',...extraStyle},
+  };
+  return <button onClick={onClick} disabled={disabled} style={styles[variant||'primary']}>{children}</button>;
+}
+
+/* ─── LANDING ─────────────────────────────────────────────────────────────── */
+function Landing({ onEnter }) {
+  const feats = [
+    ['📥','Unified Inbox','All email & SMS in one thread per contact.'],
+    ['📅','Smart Bookings','Public booking pages with auto-confirmations.'],
+    ['📋','Form Automation','Forms sent & tracked automatically.'],
+    ['📦','Inventory Alerts','Real-time alerts before you run out.'],
+    ['⚡','Event Automation','Rules that run your ops 24/7.'],
+    ['📊','Live Dashboard','Complete visibility at a glance.'],
+  ];
+  return (
+    <div style={{minHeight:'100vh',background:'radial-gradient(ellipse at 20% 0%, rgba(79,110,247,.13) 0%, transparent 55%), radial-gradient(ellipse at 80% 100%, rgba(124,58,237,.1) 0%, transparent 55%), #0f1117'}}>
+      <nav style={{display:'flex',alignItems:'center',justifyContent:'space-between',maxWidth:1100,margin:'0 auto',padding:'20px 24px'}}>
+        <div style={{display:'flex',alignItems:'center',gap:10}}>
+          <div className="grad-btn" style={{width:36,height:36,borderRadius:10,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:700,fontSize:18}}>C</div>
+          <span style={{fontSize:17,fontWeight:700,color:'#fff'}}>CareOps</span>
+        </div>
+        <div style={{display:'flex',alignItems:'center',gap:12}}>
+          <button onClick={onEnter} style={{background:'none',border:'none',color:'#8892a4',cursor:'pointer',fontFamily:'inherit',fontSize:13,transition:'color .2s'}} onMouseOver={e=>e.target.style.color='#fff'} onMouseOut={e=>e.target.style.color='#8892a4'}>Sign In</button>
+          <Btn onClick={onEnter} size="md">Get Started →</Btn>
+        </div>
+      </nav>
+
+      <div style={{maxWidth:900,margin:'0 auto',padding:'60px 24px 40px',textAlign:'center'}}>
+        <div className="fade-up" style={{display:'inline-flex',alignItems:'center',gap:7,background:'rgba(79,110,247,.1)',border:'1px solid rgba(79,110,247,.25)',color:'#7c9ef7',fontSize:11,fontWeight:600,padding:'5px 14px',borderRadius:99,marginBottom:28}}>
+          <span className="pulse2" style={{width:6,height:6,borderRadius:'50%',background:'#4f6ef7',display:'inline-block'}}></span>
+          Built for Service Businesses
+        </div>
+        <h1 className="fade-up-2" style={{fontSize:'clamp(36px,6vw,68px)',fontWeight:700,color:'#fff',lineHeight:1.1,marginBottom:20}}>
+          Stop Juggling Tools.<br/><span className="grad-text">Start Operating.</span>
+        </h1>
+        <p className="fade-up-3" style={{fontSize:18,color:'#8892a4',marginBottom:36,maxWidth:540,margin:'0 auto 36px'}}>
+          Replace five disconnected apps with one intelligent workspace for leads, bookings, comms, forms & inventory.
+        </p>
+        <div className="fade-up-3" style={{display:'flex',gap:12,justifyContent:'center',flexWrap:'wrap',marginBottom:60}}>
+          <Btn onClick={onEnter} size="lg" style={{fontSize:15,padding:'13px 32px'}}>Launch Platform →</Btn>
+          <button onClick={onEnter} style={{display:'flex',alignItems:'center',gap:8,background:'rgba(255,255,255,.06)',border:'1px solid rgba(255,255,255,.12)',color:'#c9d1e0',borderRadius:8,padding:'13px 20px',cursor:'pointer',fontFamily:'inherit',fontSize:13}}>▶ Watch Demo</button>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:32,marginBottom:60}}>
+          {[['10x','Faster Setup'],['0','Missed Leads'],['24/7','Automation'],['100%','Visibility']].map(([v,l])=>(
+            <div key={l}><div className="grad-text" style={{fontSize:32,fontWeight:700}}>{v}</div><div style={{fontSize:13,color:'#8892a4',marginTop:4}}>{l}</div></div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{maxWidth:1100,margin:'0 auto',padding:'0 24px 60px'}}>
+        <h2 style={{textAlign:'center',fontSize:24,fontWeight:700,color:'#fff',marginBottom:32}}>Everything your service business needs</h2>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))',gap:16}}>
+          {feats.map(([icon,title,desc],i)=>(
+            <div key={i} className="card-hover" onClick={onEnter}
+              style={{background:'#161b27',border:'1px solid #2a3348',borderRadius:16,padding:24,cursor:'pointer'}}>
+              <div style={{fontSize:28,marginBottom:14}}>{icon}</div>
+              <div style={{fontWeight:600,color:'#fff',marginBottom:6}}>{title}</div>
+              <div style={{fontSize:13,color:'#8892a4'}}>{desc}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={{maxWidth:720,margin:'0 auto',padding:'0 24px 80px',textAlign:'center'}}>
+        <div style={{background:'linear-gradient(135deg,rgba(79,110,247,.12),rgba(124,58,237,.1))',border:'1px solid rgba(79,110,247,.18)',borderRadius:24,padding:'56px 40px'}}>
+          <h2 style={{fontSize:28,fontWeight:700,color:'#fff',marginBottom:12}}>Ready to Eliminate Tool Chaos?</h2>
+          <p style={{color:'#8892a4',marginBottom:28,fontSize:15}}>Set up in 10 minutes. Operate forever.</p>
+          <Btn onClick={onEnter} size="lg" style={{fontSize:15,padding:'13px 36px'}}>Start Free — No Card Needed</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── ONBOARDING ────────────────────────────────────────────────────────────── */
+function Onboarding({ onDone }) {
+  const { toast } = useApp();
+  const [step, setStep] = useState(0);
+  const [data, setData] = useState({ name:'', address:'', timezone:'America/New_York', email:'', emailProvider:'sendgrid', apiKey:'', smsProvider:'twilio', formFields:['name','email','message'], serviceName:'Consultation', duration:60, location:'Office' });
+  const steps = ['Workspace','Communications','Contact Form','Bookings','Forms','Inventory','Staff','Activate'];
+
+  const next = () => {
+    if(step<7){ setStep(s=>s+1); toast({icon:'✅',title:`${steps[step]} configured!`}); }
+    else { toast({icon:'🚀',title:'Workspace Activated!',body:'Your CareOps platform is live.'}); setTimeout(onDone,600); }
+  };
+
+  const Field = ({label,children})=><div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5,fontWeight:500}}>{label}</label>{children}</div>;
+
+  const content = [
+    <div key={0} className="fade-up">
+      <h3 style={{fontSize:17,fontWeight:600,color:'#fff',marginBottom:4}}>Create Your Workspace</h3>
+      <p style={{fontSize:13,color:'#8892a4',marginBottom:20}}>Foundation of your operations platform.</p>
+      <div style={{display:'flex',flexDirection:'column',gap:14}}>
+        <Field label="Business Name"><input value={data.name} onChange={e=>setData({...data,name:e.target.value})} placeholder="e.g. CareOps Clinic" /></Field>
+        <Field label="Business Address"><input value={data.address} onChange={e=>setData({...data,address:e.target.value})} placeholder="123 Main St, New York, NY" /></Field>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
+          <Field label="Timezone"><select value={data.timezone} onChange={e=>setData({...data,timezone:e.target.value})}>
+            <option value="America/New_York">Eastern (ET)</option><option value="America/Los_Angeles">Pacific (PT)</option>
+            <option value="Asia/Kolkata">India (IST)</option><option value="Europe/London">London (GMT)</option>
+          </select></Field>
+          <Field label="Contact Email"><input value={data.email} onChange={e=>setData({...data,email:e.target.value})} placeholder="hello@business.com" /></Field>
+        </div>
+      </div>
+    </div>,
+
+    <div key={1} className="fade-up" style={{display:'flex',flexDirection:'column',gap:14}}>
+      <h3 style={{fontSize:17,fontWeight:600,color:'#fff',marginBottom:4}}>Set Up Communications</h3>
+      <p style={{fontSize:13,color:'#8892a4',marginBottom:6}}>At least one channel required for automations.</p>
+      {[['📧','Email Provider','Required','emailProvider',['sendgrid','mailgun','smtp'],'apiKey','API Key / Connection String'],
+        ['💬','SMS Provider','Optional','smsProvider',['twilio','vonage','messagebird'],'smsKey','Account SID / API Key']].map(([ico,title,badge,provKey,opts,keyProp,kph])=>(
+        <div key={title} style={{background:'#161b27',borderRadius:12,padding:16,border:'1px solid #2a3348'}}>
+          <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:12}}>
+            <span style={{fontSize:20}}>{ico}</span>
+            <div style={{flex:1}}><div style={{fontSize:13,fontWeight:600,color:'#fff'}}>{title}</div></div>
+            <span className="tag" style={{background:badge==='Required'?'rgba(16,185,129,.1)':'rgba(245,158,11,.1)',color:badge==='Required'?'#34d399':'#fbbf24'}}>{badge}</span>
+          </div>
+          <select value={data[provKey]} onChange={e=>setData({...data,[provKey]:e.target.value})} style={{marginBottom:8}}>
+            {opts.map(o=><option key={o} value={o}>{o.charAt(0).toUpperCase()+o.slice(1)}</option>)}
+          </select>
+          <input type="password" placeholder={kph} style={{marginBottom:8}} />
+          <Btn size="sm" variant="secondary" onClick={()=>toast({icon:'✅',title:`${title.split(' ')[0]} connected!`})}>Test Connection</Btn>
+        </div>
+      ))}
+    </div>,
+
+    <div key={2} className="fade-up" style={{display:'flex',flexDirection:'column',gap:14}}>
+      <h3 style={{fontSize:17,fontWeight:600,color:'#fff',marginBottom:4}}>Create Contact Form</h3>
+      <p style={{fontSize:13,color:'#8892a4',marginBottom:6}}>Public form that captures leads and auto-starts conversations.</p>
+      <Field label="Form Fields">
+        <div style={{display:'flex',flexDirection:'column',gap:8,marginTop:4}}>
+          {['name','email','phone','message'].map(f=>(
+            <label key={f} style={{display:'flex',alignItems:'center',gap:10,cursor:'pointer'}}>
+              <div onClick={()=>setData({...data,formFields:data.formFields.includes(f)?data.formFields.filter(x=>x!==f):[...data.formFields,f]})}
+                style={{width:20,height:20,borderRadius:5,border:`2px solid ${data.formFields.includes(f)?'#4f6ef7':'#2a3348'}`,background:data.formFields.includes(f)?'#4f6ef7':'transparent',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,transition:'all .15s'}}>
+                {data.formFields.includes(f)&&<span style={{color:'#fff',fontSize:11}}>✓</span>}
+              </div>
+              <span style={{fontSize:13,color:'#c9d1e0',textTransform:'capitalize'}}>{f}</span>
+              {['name','email'].includes(f)&&<span className="tag" style={{background:'rgba(79,110,247,.1)',color:'#7c9ef7'}}>Required</span>}
+            </label>
+          ))}
+        </div>
+      </Field>
+      <div style={{background:'#161b27',borderRadius:12,padding:14,border:'1px solid #2a3348'}}>
+        <div style={{fontSize:11,color:'#8892a4',marginBottom:8,fontWeight:500}}>On submit, system automatically:</div>
+        {['Creates a Contact','Starts an Inbox Conversation','Sends a Welcome Message'].map(a=>(
+          <div key={a} style={{display:'flex',alignItems:'center',gap:7,fontSize:12,color:'#c9d1e0',marginBottom:5}}>
+            <span style={{color:'#34d399'}}>✓</span>{a}
+          </div>
+        ))}
+      </div>
+    </div>,
+
+    <div key={3} className="fade-up" style={{display:'flex',flexDirection:'column',gap:14}}>
+      <h3 style={{fontSize:17,fontWeight:600,color:'#fff',marginBottom:4}}>Set Up Bookings</h3>
+      <p style={{fontSize:13,color:'#8892a4',marginBottom:6}}>A public booking page will be generated instantly.</p>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
+        <Field label="Service Name"><input value={data.serviceName} onChange={e=>setData({...data,serviceName:e.target.value})} /></Field>
+        <Field label="Duration"><select value={data.duration} onChange={e=>setData({...data,duration:+e.target.value})}>
+          {[30,45,60,90].map(d=><option key={d} value={d}>{d} minutes</option>)}
+        </select></Field>
+      </div>
+      <Field label="Location"><select value={data.location} onChange={e=>setData({...data,location:e.target.value})}>
+        {['Office','Remote / Video Call','Client\'s Location','Phone Call'].map(l=><option key={l}>{l}</option>)}
+      </select></Field>
+      <Field label="Available Days">
+        <div style={{display:'flex',gap:6,flexWrap:'wrap',marginTop:4}}>
+          {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>(
+            <div key={d} style={{width:46,height:38,borderRadius:8,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:500,cursor:'pointer',
+              background:i<5?'rgba(79,110,247,.15)':'#161b27',color:i<5?'#7c9ef7':'#8892a4',
+              border:`1px solid ${i<5?'rgba(79,110,247,.3)':'#2a3348'}`}}>{d}</div>
+          ))}
+        </div>
+      </Field>
+      <div style={{display:'flex',alignItems:'center',gap:10,padding:12,background:'rgba(16,185,129,.08)',border:'1px solid rgba(16,185,129,.2)',borderRadius:10}}>
+        <span style={{color:'#34d399',fontSize:16}}>🔗</span>
+        <div><div style={{fontSize:11,fontWeight:600,color:'#34d399'}}>Public Booking Page</div><div style={{fontSize:11,color:'#8892a4'}}>careops.app/book/your-workspace</div></div>
+      </div>
+    </div>,
+
+    <div key={4} className="fade-up" style={{display:'flex',flexDirection:'column',gap:14}}>
+      <h3 style={{fontSize:17,fontWeight:600,color:'#fff',marginBottom:4}}>Post-Booking Forms</h3>
+      <p style={{fontSize:13,color:'#8892a4',marginBottom:6}}>Auto-sent after booking and tracked to completion.</p>
+      <div onClick={()=>toast({icon:'📎',title:'Form uploaded!',body:'intake_form.pdf linked to all bookings'})}
+        style={{border:'2px dashed #2a3348',borderRadius:12,padding:32,textAlign:'center',cursor:'pointer',transition:'border-color .2s'}}
+        onMouseOver={e=>e.currentTarget.style.borderColor='rgba(79,110,247,.4)'} onMouseOut={e=>e.currentTarget.style.borderColor='#2a3348'}>
+        <div style={{fontSize:36,marginBottom:8}}>📎</div>
+        <div style={{fontSize:13,color:'#c9d1e0',fontWeight:500}}>Drop files or click to upload</div>
+        <div style={{fontSize:11,color:'#8892a4',marginTop:4}}>PDF, DOCX — Intake forms, consents, questionnaires</div>
+      </div>
+      {['Intake Form (Required)','Consent Agreement','Health Questionnaire'].map((f,i)=>(
+        <div key={i} style={{display:'flex',alignItems:'center',justifyContent:'space-between',background:'#161b27',borderRadius:10,padding:'10px 14px',border:'1px solid #2a3348'}}>
+          <div style={{display:'flex',alignItems:'center',gap:10,fontSize:13,color:'#c9d1e0'}}><span>📄</span>{f}</div>
+          <div style={{display:'flex',alignItems:'center',gap:8}}>
+            <span className="tag" style={{background:'rgba(79,110,247,.1)',color:'#7c9ef7',fontSize:10}}>All Bookings</span>
+            <span style={{color:'#34d399',fontSize:13}}>✓</span>
+          </div>
+        </div>
+      ))}
+    </div>,
+
+    <div key={5} className="fade-up" style={{display:'flex',flexDirection:'column',gap:12}}>
+      <h3 style={{fontSize:17,fontWeight:600,color:'#fff',marginBottom:4}}>Inventory & Resources</h3>
+      <p style={{fontSize:13,color:'#8892a4',marginBottom:6}}>Track items per booking. Get alerts before you run out.</p>
+      {MOCK_INV.slice(0,4).map(item=>(
+        <div key={item.id} style={{display:'flex',alignItems:'center',gap:12,background:'#161b27',borderRadius:10,padding:'10px 14px',border:'1px solid #2a3348'}}>
+          <div style={{flex:1}}>
+            <div style={{fontSize:13,fontWeight:500,color:'#fff'}}>{item.name}</div>
+            <div style={{fontSize:11,color:'#8892a4'}}>Threshold: {item.threshold} {item.unit}</div>
+          </div>
+          <div style={{textAlign:'right'}}>
+            <div style={{fontSize:16,fontWeight:700,color:item.critical?'#f87171':'#fff'}}>{item.qty}</div>
+            <div style={{fontSize:11,color:'#8892a4'}}>{item.unit}</div>
+          </div>
+          {item.critical&&<span className="tag" style={{background:'rgba(239,68,68,.1)',color:'#f87171'}}>Low</span>}
+        </div>
+      ))}
+    </div>,
+
+    <div key={6} className="fade-up" style={{display:'flex',flexDirection:'column',gap:12}}>
+      <h3 style={{fontSize:17,fontWeight:600,color:'#fff',marginBottom:4}}>Add Staff Members</h3>
+      <p style={{fontSize:13,color:'#8892a4',marginBottom:6}}>Invite team and configure their access levels.</p>
+      {MOCK_STAFF.map(s=>(
+        <div key={s.id} style={{display:'flex',alignItems:'center',gap:12,background:'#161b27',borderRadius:10,padding:'10px 14px',border:'1px solid #2a3348'}}>
+          <Av name={s.name} color="#4f6ef7" size={9} />
+          <div style={{flex:1}}>
+            <div style={{fontSize:13,fontWeight:500,color:'#fff'}}>{s.name}</div>
+            <div style={{fontSize:11,color:'#8892a4'}}>{s.email}</div>
+          </div>
+          <div style={{display:'flex',gap:4,flexWrap:'wrap',justifyContent:'flex-end'}}>
+            {s.perms.map(p=><span key={p} className="tag" style={{background:'#2a3348',color:'#c9d1e0',textTransform:'capitalize',fontSize:10}}>{p}</span>)}
+          </div>
+        </div>
+      ))}
+      <div style={{display:'flex',gap:8}}>
+        <input placeholder="colleague@company.com" style={{flex:1}} />
+        <Btn size="sm" onClick={()=>toast({icon:'✉️',title:'Invite sent!'})}>Invite</Btn>
+      </div>
+    </div>,
+
+    <div key={7} className="fade-up" style={{display:'flex',flexDirection:'column',gap:12}}>
+      <h3 style={{fontSize:17,fontWeight:600,color:'#fff',marginBottom:4}}>Activate Workspace</h3>
+      <p style={{fontSize:13,color:'#8892a4',marginBottom:6}}>All systems verified and ready to go live.</p>
+      {[['Communication','SendGrid + Twilio'],['Booking System','3 services, Mon–Fri'],['Contact Form','1 form created'],['Post-Booking Forms','3 forms configured'],['Inventory','5 items tracked'],['Staff','3 members added']].map(([l,v])=>(
+        <div key={l} style={{display:'flex',justifyContent:'space-between',alignItems:'center',background:'#161b27',borderRadius:10,padding:'10px 14px',border:'1px solid #2a3348'}}>
+          <span style={{fontSize:13,color:'#c9d1e0'}}>{l}</span>
+          <div style={{display:'flex',alignItems:'center',gap:8}}><span style={{fontSize:11,color:'#8892a4'}}>{v}</span><span>✅</span></div>
+        </div>
+      ))}
+      <div style={{background:'linear-gradient(135deg,rgba(79,110,247,.12),rgba(124,58,237,.08))',border:'1px solid rgba(79,110,247,.2)',borderRadius:12,padding:20,textAlign:'center'}}>
+        <div style={{fontSize:32,marginBottom:6}}>🚀</div>
+        <div style={{fontSize:14,fontWeight:600,color:'#fff'}}>Ready to Activate!</div>
+        <div style={{fontSize:12,color:'#8892a4',marginTop:4}}>Booking links, automations and forms will go live instantly.</div>
+      </div>
+    </div>,
+  ];
+
+  return (
+    <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',padding:16,background:'#0f1117'}}>
+      <div style={{width:'100%',maxWidth:540}}>
+        <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:28}}>
+          <div className="grad-btn" style={{width:32,height:32,borderRadius:8,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:700}}>C</div>
+          <span style={{fontWeight:700,color:'#fff'}}>CareOps Setup</span>
+        </div>
+        <div style={{display:'flex',gap:3,marginBottom:6}}>
+          {steps.map((_,i)=><div key={i} style={{flex:1,height:5,borderRadius:99,background:i<=step?'#4f6ef7':'#2a3348',transition:'background .3s'}}></div>)}
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',marginBottom:24,fontSize:12}}>
+          <span style={{color:'#8892a4'}}>Step {step+1} of {steps.length}: <span style={{color:'#fff',fontWeight:600}}>{steps[step]}</span></span>
+          <span style={{color:'#8892a4'}}>{Math.round((step/(steps.length-1))*100)}%</span>
+        </div>
+        <div style={{background:'#1e2535',borderRadius:20,border:'1px solid #2a3348',padding:24,marginBottom:14,boxShadow:'0 20px 60px rgba(0,0,0,.4)'}}>
+          {content[step]}
+        </div>
+        <div style={{display:'flex',gap:10}}>
+          {step>0&&<Btn variant="secondary" onClick={()=>setStep(s=>s-1)} style={{flex:1}}>← Back</Btn>}
+          <Btn onClick={next} style={{flex:1}}>
+            {step===7?'🚀 Activate Workspace':`Continue → ${steps[step+1]||''}`}
+          </Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── SIDEBAR ───────────────────────────────────────────────────────────────── */
+function Sidebar({ view, setView, onLogout }) {
+  const nav = [
+    {id:'dashboard',icon:'📊',label:'Dashboard'},
+    {id:'inbox',icon:'💬',label:'Inbox',badge:3},
+    {id:'bookings',icon:'📅',label:'Bookings'},
+    {id:'contacts',icon:'👤',label:'Contacts'},
+    {id:'forms',icon:'📋',label:'Forms',badge:2},
+    {id:'inventory',icon:'📦',label:'Inventory',badge:2},
+    {id:'automation',icon:'⚡',label:'Automation'},
+    {id:'settings',icon:'⚙️',label:'Settings'},
+  ];
+  return (
+    <div style={{width:216,background:'#161b27',borderRight:'1px solid #2a3348',display:'flex',flexDirection:'column',height:'100vh',flexShrink:0}}>
+      <div style={{padding:16,borderBottom:'1px solid #2a3348'}}>
+        <div style={{display:'flex',alignItems:'center',gap:10}}>
+          <div className="grad-btn" style={{width:32,height:32,borderRadius:9,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:700,fontSize:15}}>C</div>
+          <div><div style={{fontSize:14,fontWeight:700,color:'#fff',lineHeight:1.1}}>CareOps</div><div style={{fontSize:11,color:'#8892a4'}}>Operations Hub</div></div>
+        </div>
+      </div>
+      <div style={{flex:1,padding:'10px 10px',overflowY:'auto',display:'flex',flexDirection:'column',gap:1}}>
+        {nav.map(item=>(
+          <button key={item.id} onClick={()=>setView(item.id)}
+            className={cls('nav-item', view===item.id&&'active')}
+            style={{width:'100%',display:'flex',alignItems:'center',gap:10,padding:'9px 12px',borderRadius:8,fontSize:13,fontWeight:view===item.id?600:400,border:'none',cursor:'pointer',fontFamily:'inherit',textAlign:'left',transition:'all .15s',
+              background:view===item.id?'rgba(79,110,247,.1)':'transparent',
+              color:view===item.id?'#7c9ef7':'#8892a4'}}>
+            <span style={{fontSize:15}}>{item.icon}</span>
+            <span style={{flex:1}}>{item.label}</span>
+            {item.badge&&<span style={{minWidth:18,height:18,borderRadius:99,background:'rgba(79,110,247,.2)',color:'#7c9ef7',fontSize:10,display:'flex',alignItems:'center',justifyContent:'center',padding:'0 4px'}}>{item.badge}</span>}
+          </button>
+        ))}
+      </div>
+      <div style={{padding:'10px',borderTop:'1px solid #2a3348'}}>
+        <div style={{display:'flex',alignItems:'center',gap:10,padding:'6px 10px',marginBottom:2}}>
+          <Av name="Demo Owner" color="#7c3aed" size={7} />
+          <div style={{flex:1,minWidth:0}}><div style={{fontSize:12,fontWeight:600,color:'#fff',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>Demo Owner</div><div style={{fontSize:10,color:'#8892a4'}}>Owner</div></div>
+        </div>
+        <button onClick={onLogout} style={{width:'100%',textAlign:'left',padding:'7px 10px',fontSize:11,color:'#8892a4',background:'none',border:'none',cursor:'pointer',borderRadius:6,fontFamily:'inherit',transition:'color .15s'}}
+          onMouseOver={e=>e.target.style.color='#fff'} onMouseOut={e=>e.target.style.color='#8892a4'}>← Sign Out</button>
+      </div>
+    </div>
+  );
+}
+
+/* ─── DASHBOARD ─────────────────────────────────────────────────────────────── */
+function Dashboard({ setView }) {
+  const stats = [
+    {label:"Today's Bookings",value:4,sub:'2 confirmed · 1 pending · 1 no-show',icon:'📅',color:'#4f6ef7'},
+    {label:'New Inquiries',value:7,sub:'3 unread conversations',icon:'💬',color:'#7c3aed'},
+    {label:'Pending Forms',value:3,sub:'1 overdue — needs attention',icon:'📋',color:'#f59e0b'},
+    {label:'Low Stock Alerts',value:2,sub:'Assessment Forms critical',icon:'📦',color:'#ef4444'},
+  ];
+  const alerts = [
+    {type:'warning',msg:'Marcus Lee has not confirmed 11:30 AM booking',action:'View Booking',view:'bookings'},
+    {type:'error',msg:"Tom Wilson's Intake Form overdue by 1 day",action:'Send Reminder',view:'forms'},
+    {type:'error',msg:'Assessment Forms critically low (3 remaining)',action:'View Inventory',view:'inventory'},
+    {type:'info',msg:'Emma Davis completed all required forms ✅',action:'View',view:'contacts'},
+  ];
+  const alertColors = {warning:['rgba(245,158,11,.05)','rgba(245,158,11,.2)','#fbbf24'],error:['rgba(239,68,68,.05)','rgba(239,68,68,.2)','#f87171'],info:['rgba(79,110,247,.05)','rgba(79,110,247,.2)','#7c9ef7']};
+
+  return (
+    <div className="fade-up" style={{padding:24,display:'flex',flexDirection:'column',gap:20}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}}>
+        <div>
+          <h1 style={{fontSize:22,fontWeight:700,color:'#fff'}}>Good morning 👋</h1>
+          <p style={{fontSize:13,color:'#8892a4',marginTop:2}}>Here's what's happening in your business right now.</p>
+        </div>
+        <div style={{textAlign:'right',fontSize:12}}>
+          <div style={{fontWeight:600,color:'#fff'}}>{new Date().toLocaleDateString('en-US',{weekday:'long'})}</div>
+          <div style={{color:'#8892a4'}}>{new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})}</div>
+        </div>
+      </div>
+
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))',gap:14}}>
+        {stats.map((s,i)=>(
+          <div key={i} className="card-hover" style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:18,position:'relative',overflow:'hidden',cursor:'pointer'}}
+            onClick={()=>setView(i===1?'inbox':i===2?'forms':i===3?'inventory':'bookings')}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:14}}>
+              <div style={{width:40,height:40,borderRadius:10,display:'flex',alignItems:'center',justifyContent:'center',fontSize:18,background:`${s.color}1a`}}>{s.icon}</div>
+              <div style={{fontSize:28,fontWeight:700,color:'#fff'}}>{s.value}</div>
+            </div>
+            <div style={{fontSize:13,fontWeight:600,color:'#fff'}}>{s.label}</div>
+            <div style={{fontSize:11,color:'#8892a4',marginTop:3}}>{s.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{display:'grid',gridTemplateColumns:'2fr 1fr',gap:16}}>
+        <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:18}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14}}>
+            <span style={{fontSize:14,fontWeight:600,color:'#fff'}}>Today's Schedule</span>
+            <Btn size="sm" variant="ghost" onClick={()=>setView('bookings')}>View all →</Btn>
+          </div>
+          {MOCK_BOOKINGS.filter(b=>b.date==='Today').map(b=>(
+            <div key={b.id} style={{display:'flex',alignItems:'center',gap:12,padding:'10px 8px',borderRadius:10,cursor:'pointer',transition:'background .15s'}}
+              onMouseOver={e=>e.currentTarget.style.background='rgba(255,255,255,.04)'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>
+              <div style={{width:52,textAlign:'center',flexShrink:0}}>
+                <div style={{fontSize:11,fontWeight:700,color:'#7c9ef7'}}>{b.time}</div>
+              </div>
+              <Av name={b.client} color={COLORS[b.id%COLORS.length]} size={8} />
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:13,fontWeight:500,color:'#fff',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{b.client}</div>
+                <div style={{fontSize:11,color:'#8892a4'}}>{b.service}</div>
+              </div>
+              <StatusBadge s={b.status} />
+            </div>
+          ))}
+        </div>
+
+        <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:18}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14}}>
+            <span style={{fontSize:14,fontWeight:600,color:'#fff'}}>🔔 Alerts</span>
+            <span className="tag" style={{background:'rgba(239,68,68,.1)',color:'#f87171'}}>{alerts.length}</span>
+          </div>
+          <div style={{display:'flex',flexDirection:'column',gap:10}}>
+            {alerts.map((a,i)=>{
+              const [bg,border,ac] = alertColors[a.type];
+              return (
+                <div key={i} style={{padding:10,borderRadius:10,border:`1px solid ${border}`,background:bg,cursor:'pointer'}}>
+                  <p style={{fontSize:11,color:'#c9d1e0',marginBottom:6,lineHeight:1.5}}>{a.msg}</p>
+                  <button onClick={()=>setView(a.view)} style={{fontSize:11,fontWeight:600,color:ac,background:'none',border:'none',cursor:'pointer',padding:0,fontFamily:'inherit'}}>{a.action} →</button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:16}}>
+        <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:18}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14}}>
+            <span style={{fontSize:14,fontWeight:600,color:'#fff'}}>Recent Conversations</span>
+            <Btn size="sm" variant="ghost" onClick={()=>setView('inbox')}>Open →</Btn>
+          </div>
+          {MOCK_CONVS.slice(0,4).map(c=>(
+            <div key={c.id} style={{display:'flex',alignItems:'center',gap:10,padding:'8px',borderRadius:8,cursor:'pointer',transition:'background .15s',marginBottom:2}}
+              onMouseOver={e=>e.currentTarget.style.background='rgba(255,255,255,.04)'} onMouseOut={e=>e.currentTarget.style.background='transparent'}
+              onClick={()=>setView('inbox')}>
+              <div style={{position:'relative',flexShrink:0}}>
+                <Av name={c.name} color={c.color} size={8} />
+                {c.unread>0&&<span style={{position:'absolute',top:-2,right:-2,width:16,height:16,borderRadius:'50%',background:'#4f6ef7',color:'#fff',fontSize:9,display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700}}>{c.unread}</span>}
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{display:'flex',justifyContent:'space-between'}}>
+                  <span style={{fontSize:13,fontWeight:500,color:'#fff'}}>{c.name}</span>
+                  <span style={{fontSize:10,color:'#8892a4'}}>{c.time}ago</span>
+                </div>
+                <div style={{fontSize:11,color:'#8892a4',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{c.last}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:18}}>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:14}}>
+            <span style={{fontSize:14,fontWeight:600,color:'#fff'}}>Form Completion</span>
+            <Btn size="sm" variant="ghost" onClick={()=>setView('forms')}>View →</Btn>
+          </div>
+          {[[2,'emerald','#34d399','Completed'],[2,'amber','#fbbf24','Pending'],[1,'red','#f87171','Overdue']].map(([v,_,color,l])=>(
+            <div key={l} style={{marginBottom:14}}>
+              <div style={{display:'flex',justifyContent:'space-between',fontSize:11,marginBottom:5}}>
+                <span style={{color:'#8892a4'}}>{l}</span>
+                <span style={{color:'#fff',fontWeight:600}}>{v}/5</span>
+              </div>
+              <div style={{height:7,background:'#2a3348',borderRadius:99,overflow:'hidden'}}>
+                <div style={{height:'100%',borderRadius:99,background:color,width:`${(v/5)*100}%`,transition:'width .4s'}}></div>
+              </div>
+            </div>
+          ))}
+          <div style={{display:'flex',flexDirection:'column',gap:5,marginTop:8}}>
+            {MOCK_FORMS.filter(f=>f.status!=='completed').map(f=>(
+              <div key={f.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',fontSize:11}}>
+                <span style={{color:'#c9d1e0'}}>{f.client} · {f.form}</span>
+                <StatusBadge s={f.status} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── INBOX ─────────────────────────────────────────────────────────────────── */
+function Inbox() {
+  const { toast } = useApp();
+  const [active, setActive] = useState(1);
+  const [text, setText] = useState('');
+  const [threads, setThreads] = useState(MOCK_MSGS);
+  const [convs, setConvs] = useState(MOCK_CONVS);
+  const msgEnd = useRef(null);
+  const ac = convs.find(c=>c.id===active);
+  const msgs = threads[active] || [];
+  useEffect(()=>msgEnd.current?.scrollIntoView({behavior:'smooth'}),[active,threads]);
+
+  const send = () => {
+    if(!text.trim()) return;
+    const m = {id:Date.now(),text:text.trim(),time:new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}),out:true};
+    setThreads(t=>({...t,[active]:[...(t[active]||[]),m]}));
+    setConvs(c=>c.map(cv=>cv.id===active?{...cv,last:text.trim(),unread:0}:cv));
+    setText('');
+    toast({icon:'✉️',title:'Message sent',body:`via ${ac?.channel?.toUpperCase()}`});
+  };
+
+  return (
+    <div className="fade-up" style={{display:'flex',height:'100%',overflow:'hidden'}}>
+      <div style={{width:268,borderRight:'1px solid #2a3348',display:'flex',flexDirection:'column',background:'#161b27',flexShrink:0}}>
+        <div style={{padding:16,borderBottom:'1px solid #2a3348'}}>
+          <div style={{fontSize:15,fontWeight:600,color:'#fff',marginBottom:10}}>Inbox</div>
+          <input placeholder="Search…" style={{fontSize:12}} />
+        </div>
+        <div style={{flex:1,overflowY:'auto'}}>
+          {convs.map(c=>(
+            <button key={c.id} onClick={()=>{setActive(c.id);setConvs(cv=>cv.map(x=>x.id===c.id?{...x,unread:0}:x));}}
+              style={{width:'100%',display:'flex',alignItems:'flex-start',gap:10,padding:14,borderBottom:'1px solid #2a3348',cursor:'pointer',background:active===c.id?'rgba(255,255,255,.05)':'transparent',border:'none',borderLeft:active===c.id?'2px solid #4f6ef7':'2px solid transparent',textAlign:'left',fontFamily:'inherit',transition:'background .15s'}}>
+              <div style={{position:'relative',flexShrink:0}}>
+                <Av name={c.name} color={c.color} size={9} />
+                {c.unread>0&&<span style={{position:'absolute',top:-2,right:-2,width:16,height:16,borderRadius:'50%',background:'#4f6ef7',color:'#fff',fontSize:9,display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700}}>{c.unread}</span>}
+              </div>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{display:'flex',justifyContent:'space-between',marginBottom:2}}>
+                  <span style={{fontSize:13,fontWeight:500,color:'#fff',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:110}}>{c.name}</span>
+                  <span style={{fontSize:10,color:'#8892a4',flexShrink:0,marginLeft:4}}>{c.time}</span>
+                </div>
+                <div style={{fontSize:11,color:'#8892a4',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{c.last}</div>
+                <span className="tag" style={{background:'#2a3348',color:'#8892a4',fontSize:10,marginTop:4}}>{c.channel}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden'}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 18px',borderBottom:'1px solid #2a3348',background:'#161b27',flexShrink:0}}>
+          <div style={{display:'flex',alignItems:'center',gap:10}}>
+            <Av name={ac?.name||''} color={ac?.color} size={9} />
+            <div>
+              <div style={{fontSize:13,fontWeight:600,color:'#fff'}}>{ac?.name}</div>
+              <div style={{display:'flex',alignItems:'center',gap:5,fontSize:11,color:'#8892a4'}}>
+                <span className="pulse2" style={{width:7,height:7,borderRadius:'50%',background:'#34d399',display:'inline-block'}}></span>
+                Active · via {ac?.channel}
+              </div>
+            </div>
+          </div>
+          <div style={{display:'flex',gap:8}}>
+            <Btn size="sm" variant="secondary" onClick={()=>toast({icon:'📅',title:'Booking link shared!'})}>📅 Booking</Btn>
+            <Btn size="sm" variant="secondary" onClick={()=>toast({icon:'📋',title:'Form link shared!'})}>📋 Form</Btn>
+          </div>
+        </div>
+
+        <div style={{flex:1,overflowY:'auto',padding:18,display:'flex',flexDirection:'column',gap:14}}>
+          {msgs.length===0&&<div style={{textAlign:'center',color:'#8892a4',fontSize:13,marginTop:60}}>No messages yet.</div>}
+          {msgs.map(m=>(
+            <div key={m.id} className="slide-in" style={{maxWidth:300,marginLeft:m.out?'auto':0}}>
+              <div className={m.out?'msg-out':'msg-in'} style={{padding:'10px 14px',fontSize:13,color:'#fff'}}>{m.text}</div>
+              <div style={{fontSize:10,color:'#8892a4',marginTop:3,textAlign:m.out?'right':'left'}}>{m.time}</div>
+            </div>
+          ))}
+          <div ref={msgEnd} />
+        </div>
+
+        <div style={{padding:14,borderTop:'1px solid #2a3348',background:'#161b27',flexShrink:0}}>
+          <div style={{display:'flex',gap:10}}>
+            <textarea value={text} onChange={e=>setText(e.target.value)}
+              onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}}}
+              placeholder="Type a message… (Enter to send)"
+              rows={1} style={{flex:1,resize:'none',height:38,paddingTop:9,paddingBottom:5,fontSize:13}} />
+            <Btn onClick={send} disabled={!text.trim()}>Send ↑</Btn>
+          </div>
+          <div style={{display:'flex',gap:16,marginTop:7}}>
+            {['📎 Attachment','⚡ Quick Reply','🤖 AI Suggest'].map(a=>(
+              <button key={a} onClick={()=>{
+                if(a.includes('AI'))setText('Thank you for reaching out! I\'d be happy to help. Could you please share more details?');
+                else toast({icon:'✨',title:a.replace(/[📎⚡🤖] /,'')});
+              }} style={{fontSize:11,color:'#8892a4',background:'none',border:'none',cursor:'pointer',fontFamily:'inherit',transition:'color .15s'}}
+                onMouseOver={e=>e.target.style.color='#7c9ef7'} onMouseOut={e=>e.target.style.color='#8892a4'}>{a}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── BOOKINGS ──────────────────────────────────────────────────────────────── */
+function Bookings() {
+  const { toast } = useApp();
+  const [bookings, setBookings] = useState(MOCK_BOOKINGS);
+  const [showNew, setShowNew] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const [form, setForm] = useState({client:'',service:'Initial Consultation',date:'',time:'09:00 AM'});
+  const filtered = filter==='all'?bookings:bookings.filter(b=>b.status===filter);
+
+  const create = () => {
+    if(!form.client||!form.date)return;
+    setBookings(b=>[...b,{id:Date.now(),...form,status:'pending',phone:'+1 555-0199'}]);
+    setShowNew(false);setForm({client:'',service:'Initial Consultation',date:'',time:'09:00 AM'});
+    toast({icon:'📅',title:'Booking created!',body:'Confirmation sent automatically.'});
+  };
+  const upd = (id,status)=>{setBookings(b=>b.map(x=>x.id===id?{...x,status}:x));toast({icon:'✅',title:`Booking marked ${status}`});};
+
+  return (
+    <div className="fade-up" style={{padding:24,display:'flex',flexDirection:'column',gap:18}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+        <h1 style={{fontSize:22,fontWeight:700,color:'#fff'}}>Bookings</h1>
+        <Btn onClick={()=>setShowNew(true)}>+ New Booking</Btn>
+      </div>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        {['all','confirmed','pending','completed','no_show'].map(f=>(
+          <button key={f} onClick={()=>setFilter(f)}
+            style={{padding:'5px 14px',borderRadius:99,fontSize:11,fontWeight:500,border:filter===f?'1px solid #4f6ef7':'1px solid #2a3348',
+              background:filter===f?'#4f6ef7':'#1e2535',color:filter===f?'#fff':'#8892a4',cursor:'pointer',textTransform:'capitalize',fontFamily:'inherit'}}>
+            {f.replace('_',' ')}
+          </button>
+        ))}
+      </div>
+      <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',overflow:'hidden'}}>
+        <table style={{width:'100%',borderCollapse:'collapse'}}>
+          <thead><tr style={{borderBottom:'1px solid #2a3348'}}>
+            {['Client','Service','Date','Time','Status','Actions'].map(h=><th key={h} style={{textAlign:'left',fontSize:11,color:'#8892a4',padding:'10px 18px',fontWeight:500}}>{h}</th>)}
+          </tr></thead>
+          <tbody>
+            {filtered.map(b=>(
+              <tr key={b.id} style={{borderBottom:'1px solid #2a3348',transition:'background .15s',cursor:'pointer'}}
+                onMouseOver={e=>e.currentTarget.style.background='rgba(255,255,255,.03)'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>
+                <td style={{padding:'12px 18px'}}>
+                  <div style={{display:'flex',alignItems:'center',gap:10}}>
+                    <Av name={b.client} color={COLORS[b.id%COLORS.length]} size={7} />
+                    <div>
+                      <div style={{fontSize:13,fontWeight:500,color:'#fff'}}>{b.client}</div>
+                      <div style={{fontSize:11,color:'#8892a4'}}>{b.phone}</div>
+                    </div>
+                  </div>
+                </td>
+                <td style={{padding:'12px 18px',fontSize:13,color:'#c9d1e0'}}>{b.service}</td>
+                <td style={{padding:'12px 18px',fontSize:13,color:'#c9d1e0'}}>{b.date}</td>
+                <td style={{padding:'12px 18px',fontSize:13,color:'#c9d1e0'}}>{b.time}</td>
+                <td style={{padding:'12px 18px'}}><StatusBadge s={b.status} /></td>
+                <td style={{padding:'12px 18px'}}>
+                  <div style={{display:'flex',gap:6}}>
+                    {b.status==='pending'&&<Btn size="sm" variant="secondary" onClick={()=>upd(b.id,'confirmed')}>Confirm</Btn>}
+                    {b.status==='confirmed'&&<Btn size="sm" variant="secondary" onClick={()=>upd(b.id,'completed')}>Complete</Btn>}
+                    {!['completed','no_show'].includes(b.status)&&<Btn size="sm" variant="danger" onClick={()=>upd(b.id,'no_show')}>No Show</Btn>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {filtered.length===0&&<div style={{textAlign:'center',color:'#8892a4',padding:'40px',fontSize:13}}>No bookings found</div>}
+      </div>
+      {showNew&&(
+        <Modal title="New Booking" onClose={()=>setShowNew(false)}>
+          <div style={{display:'flex',flexDirection:'column',gap:14}}>
+            <div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>Client Name</label><input value={form.client} onChange={e=>setForm({...form,client:e.target.value})} placeholder="Full name" /></div>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
+              <div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>Service</label><select value={form.service} onChange={e=>setForm({...form,service:e.target.value})}>{MOCK_SERVICES.map(s=><option key={s.id}>{s.name}</option>)}</select></div>
+              <div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>Time</label><select value={form.time} onChange={e=>setForm({...form,time:e.target.value})}>{['09:00 AM','10:00 AM','11:00 AM','01:00 PM','02:00 PM','03:00 PM','04:00 PM'].map(t=><option key={t}>{t}</option>)}</select></div>
+            </div>
+            <div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>Date</label><input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})} /></div>
+            <div style={{display:'flex',gap:10,marginTop:4}}>
+              <Btn variant="secondary" onClick={()=>setShowNew(false)} style={{flex:1}}>Cancel</Btn>
+              <Btn onClick={create} style={{flex:1}}>Create Booking</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/* ─── CONTACTS ──────────────────────────────────────────────────────────────── */
+function Contacts() {
+  const { toast } = useApp();
+  const contacts = [
+    {id:1,name:'Sarah Johnson',email:'sarah@gmail.com',phone:'+1 555-0101',source:'booking',last:'Today',tags:['vip']},
+    {id:2,name:'Marcus Lee',email:'marcus@email.com',phone:'+1 555-0102',source:'form',last:'Yesterday',tags:[]},
+    {id:3,name:'Priya Sharma',email:'priya@work.com',phone:'+1 555-0103',source:'booking',last:'Today',tags:['regular']},
+    {id:4,name:'Tom Wilson',email:'tom@outlook.com',phone:'+1 555-0104',source:'booking',last:'Today',tags:[]},
+    {id:5,name:'Emma Davis',email:'emma@gmail.com',phone:'+1 555-0105',source:'form',last:'Tomorrow',tags:['new']},
+    {id:6,name:'James Park',email:'james@work.com',phone:'+1 555-0106',source:'booking',last:'Tomorrow',tags:['regular']},
+  ];
+  const tagColors = {vip:'rgba(245,158,11,.15)',regular:'rgba(79,110,247,.15)',new:'rgba(16,185,129,.15)'};
+  const tagText = {vip:'#fbbf24',regular:'#7c9ef7',new:'#34d399'};
+  return (
+    <div className="fade-up" style={{padding:24,display:'flex',flexDirection:'column',gap:18}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+        <h1 style={{fontSize:22,fontWeight:700,color:'#fff'}}>Contacts</h1>
+        <Btn onClick={()=>toast({icon:'🔗',title:'Contact form link copied!'})}>+ Share Form Link</Btn>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(280px,1fr))',gap:14}}>
+        {contacts.map(c=>(
+          <div key={c.id} className="card-hover" style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:20,cursor:'pointer'}}>
+            <div style={{display:'flex',alignItems:'flex-start',gap:12,marginBottom:14}}>
+              <Av name={c.name} color={COLORS[c.id-1]} size={10} />
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:14,fontWeight:600,color:'#fff'}}>{c.name}</div>
+                <div style={{fontSize:11,color:'#8892a4',marginTop:2}}>{c.email}</div>
+                <div style={{fontSize:11,color:'#8892a4'}}>{c.phone}</div>
+              </div>
+            </div>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',fontSize:11}}>
+              <span className="tag" style={{background:'#2a3348',color:'#8892a4'}}>via {c.source}</span>
+              <span style={{color:'#8892a4'}}>Last: {c.last}</span>
+            </div>
+            {c.tags.length>0&&<div style={{display:'flex',gap:5,marginTop:8}}>{c.tags.map(t=><span key={t} className="tag" style={{background:tagColors[t],color:tagText[t],textTransform:'capitalize'}}>{t}</span>)}</div>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ─── FORMS ─────────────────────────────────────────────────────────────────── */
+function Forms() {
+  const { toast } = useApp();
+  const [forms, setForms] = useState(MOCK_FORMS);
+  return (
+    <div className="fade-up" style={{padding:24,display:'flex',flexDirection:'column',gap:18}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+        <h1 style={{fontSize:22,fontWeight:700,color:'#fff'}}>Forms</h1>
+        <Btn onClick={()=>toast({icon:'📋',title:'Form template uploaded!'})}>+ Upload Form</Btn>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:14}}>
+        {[[2,'#34d399','rgba(16,185,129,.08)','rgba(16,185,129,.2)','Completed'],[2,'#fbbf24','rgba(245,158,11,.08)','rgba(245,158,11,.2)','Pending'],[1,'#f87171','rgba(239,68,68,.08)','rgba(239,68,68,.2)','Overdue']].map(([v,color,bg,border,l])=>(
+          <div key={l} style={{background:bg,border:`1px solid ${border}`,borderRadius:14,padding:18,textAlign:'center'}}>
+            <div style={{fontSize:28,fontWeight:700,color}}>{v}</div>
+            <div style={{fontSize:12,color:'#8892a4',marginTop:4}}>{l}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',overflow:'hidden'}}>
+        <table style={{width:'100%',borderCollapse:'collapse'}}>
+          <thead><tr style={{borderBottom:'1px solid #2a3348'}}>
+            {['Client','Form','Due','Status','Action'].map(h=><th key={h} style={{textAlign:'left',fontSize:11,color:'#8892a4',padding:'10px 18px',fontWeight:500}}>{h}</th>)}
+          </tr></thead>
+          <tbody>
+            {forms.map(f=>(
+              <tr key={f.id} style={{borderBottom:'1px solid #2a3348',transition:'background .15s'}}
+                onMouseOver={e=>e.currentTarget.style.background='rgba(255,255,255,.03)'} onMouseOut={e=>e.currentTarget.style.background='transparent'}>
+                <td style={{padding:'12px 18px',fontSize:13,fontWeight:500,color:'#fff'}}>{f.client}</td>
+                <td style={{padding:'12px 18px',fontSize:13,color:'#c9d1e0'}}>{f.form}</td>
+                <td style={{padding:'12px 18px',fontSize:13,color:'#c9d1e0'}}>{f.due}</td>
+                <td style={{padding:'12px 18px'}}><StatusBadge s={f.status} /></td>
+                <td style={{padding:'12px 18px'}}>
+                  {f.status!=='completed'?(
+                    <Btn size="sm" variant="secondary" onClick={()=>{
+                      setForms(fs=>fs.map(x=>x.id===f.id?{...x,status:'completed'}:x));
+                      toast({icon:'📨',title:'Reminder sent!',body:`Form link sent to ${f.client}`});
+                    }}>Send Reminder</Btn>
+                  ):<span style={{fontSize:11,color:'#34d399'}}>✓ Complete</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* ─── INVENTORY ─────────────────────────────────────────────────────────────── */
+function Inventory() {
+  const { toast } = useApp();
+  const [items, setItems] = useState(MOCK_INV);
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState({name:'',qty:'',threshold:'',unit:'pcs'});
+  const restock = id=>{setItems(i=>i.map(x=>x.id===id?{...x,qty:x.qty+20,critical:false}:x));toast({icon:'📦',title:'Stock updated +20!'});};
+  const add = ()=>{
+    if(!form.name||!form.qty)return;
+    setItems(i=>[...i,{id:Date.now(),name:form.name,qty:+form.qty,threshold:+form.threshold||10,unit:form.unit,critical:+form.qty<+form.threshold}]);
+    setShowAdd(false);setForm({name:'',qty:'',threshold:'',unit:'pcs'});
+    toast({icon:'✅',title:'Item added'});
+  };
+  return (
+    <div className="fade-up" style={{padding:24,display:'flex',flexDirection:'column',gap:18}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+        <h1 style={{fontSize:22,fontWeight:700,color:'#fff'}}>Inventory</h1>
+        <Btn onClick={()=>setShowAdd(true)}>+ Add Item</Btn>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:14}}>
+        {[[items.length,'#fff','Total Items','#1e2535','#2a3348'],
+          [items.filter(i=>i.critical).length,'#f87171','Low Stock','rgba(239,68,68,.06)','rgba(239,68,68,.2)'],
+          [items.filter(i=>!i.critical).length,'#34d399','Well Stocked','rgba(16,185,129,.06)','rgba(16,185,129,.2)']].map(([v,color,l,bg,border])=>(
+          <div key={l} style={{background:bg,border:`1px solid ${border}`,borderRadius:14,padding:18,textAlign:'center'}}>
+            <div style={{fontSize:28,fontWeight:700,color}}>{v}</div>
+            <div style={{fontSize:12,color:'#8892a4',marginTop:4}}>{l}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{display:'flex',flexDirection:'column',gap:10}}>
+        {items.map(item=>(
+          <div key={item.id} className="card-hover" style={{background:'#1e2535',borderRadius:14,border:`1px solid ${item.critical?'rgba(239,68,68,.2)':'#2a3348'}`,padding:18,display:'flex',alignItems:'center',gap:14}}>
+            <div style={{width:44,height:44,borderRadius:12,background:item.critical?'rgba(239,68,68,.1)':'#2a3348',display:'flex',alignItems:'center',justifyContent:'center',fontSize:20,flexShrink:0}}>📦</div>
+            <div style={{flex:1}}>
+              <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:6}}>
+                <span style={{fontSize:14,fontWeight:500,color:'#fff'}}>{item.name}</span>
+                {item.critical&&<span className="tag" style={{background:'rgba(239,68,68,.1)',color:'#f87171'}}>⚠ Critical</span>}
+              </div>
+              <div style={{height:6,background:'#2a3348',borderRadius:99,overflow:'hidden',width:180}}>
+                <div style={{height:'100%',borderRadius:99,background:item.critical?'#ef4444':'#34d399',width:`${Math.min((item.qty/item.threshold/1.5)*100,100)}%`,transition:'width .3s'}}></div>
+              </div>
+              <div style={{fontSize:11,color:'#8892a4',marginTop:4}}>Threshold: {item.threshold} {item.unit}</div>
+            </div>
+            <div style={{textAlign:'right',marginRight:12}}>
+              <div style={{fontSize:24,fontWeight:700,color:item.critical?'#f87171':'#fff'}}>{item.qty}</div>
+              <div style={{fontSize:11,color:'#8892a4'}}>{item.unit}</div>
+            </div>
+            <Btn size="sm" variant="secondary" onClick={()=>restock(item.id)}>Restock</Btn>
+          </div>
+        ))}
+      </div>
+      {showAdd&&(
+        <Modal title="Add Inventory Item" onClose={()=>setShowAdd(false)}>
+          <div style={{display:'flex',flexDirection:'column',gap:14}}>
+            <div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>Item Name</label><input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="e.g. Consultation Packs" /></div>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:10}}>
+              <div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>Quantity</label><input type="number" value={form.qty} onChange={e=>setForm({...form,qty:e.target.value})} placeholder="0" /></div>
+              <div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>Threshold</label><input type="number" value={form.threshold} onChange={e=>setForm({...form,threshold:e.target.value})} placeholder="10" /></div>
+              <div><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>Unit</label><select value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}>{['pcs','boxes','kits','sets'].map(u=><option key={u}>{u}</option>)}</select></div>
+            </div>
+            <div style={{display:'flex',gap:10,marginTop:4}}>
+              <Btn variant="secondary" onClick={()=>setShowAdd(false)} style={{flex:1}}>Cancel</Btn>
+              <Btn onClick={add} style={{flex:1}}>Add Item</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/* ─── AUTOMATION ─────────────────────────────────────────────────────────────── */
+function Automation() {
+  const { toast } = useApp();
+  const [rules, setRules] = useState([
+    {id:1,trigger:'New contact created',action:'Send welcome message',channel:'Email + SMS',active:true,runs:142},
+    {id:2,trigger:'Booking confirmed',action:'Send confirmation',channel:'Email + SMS',active:true,runs:89},
+    {id:3,trigger:'24h before booking',action:'Send reminder',channel:'SMS',active:true,runs:67},
+    {id:4,trigger:'Form pending 3+ days',action:'Send form reminder',channel:'Email',active:true,runs:23},
+    {id:5,trigger:'Inventory below threshold',action:'Alert owner',channel:'Email + Dashboard',active:true,runs:11},
+    {id:6,trigger:'Staff replies to message',action:'Pause automation for contact',channel:'System',active:true,runs:34},
+    {id:7,trigger:'Booking completed',action:'Send thank-you message',channel:'Email',active:false,runs:0},
+  ]);
+  const logs = [
+    {time:'2m ago',rule:'New contact created',contact:'John Smith',status:'success',channel:'Email'},
+    {time:'8m ago',rule:'24h before booking',contact:'Sarah Johnson',status:'success',channel:'SMS'},
+    {time:'15m ago',rule:'Form pending 3+ days',contact:'Tom Wilson',status:'success',channel:'Email'},
+    {time:'1h ago',rule:'Staff replied',contact:'Marcus Lee',status:'paused',channel:'System'},
+    {time:'2h ago',rule:'Booking confirmed',contact:'Priya Sharma',status:'success',channel:'Email + SMS'},
+  ];
+  return (
+    <div className="fade-up" style={{padding:24,display:'flex',flexDirection:'column',gap:18}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+        <h1 style={{fontSize:22,fontWeight:700,color:'#fff'}}>Automation Rules</h1>
+        <Btn onClick={()=>toast({icon:'⚡',title:'Custom rule builder coming soon!'})}>+ Custom Rule</Btn>
+      </div>
+      <div style={{background:'rgba(245,158,11,.08)',border:'1px solid rgba(245,158,11,.2)',borderRadius:12,padding:14,display:'flex',gap:10}}>
+        <span style={{fontSize:18,marginTop:1}}>⚡</span>
+        <div><div style={{fontSize:13,fontWeight:600,color:'#fbbf24',marginBottom:2}}>Event-Based Only</div><div style={{fontSize:12,color:'#8892a4'}}>All automations trigger on specific events — no hidden logic, no magic conditions.</div></div>
+      </div>
+      <div style={{display:'flex',flexDirection:'column',gap:10}}>
+        {rules.map(r=>(
+          <div key={r.id} style={{background:'#1e2535',borderRadius:14,border:'1px solid #2a3348',padding:16}}>
+            <div style={{display:'flex',alignItems:'center',gap:12}}>
+              <span className="pulse2" style={{width:8,height:8,borderRadius:'50%',flexShrink:0,background:r.active?'#34d399':'#2a3348',display:'inline-block'}}></span>
+              <div style={{flex:1}}>
+                <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                  <span style={{fontSize:10,fontWeight:600,color:'#7c9ef7',background:'rgba(79,110,247,.1)',padding:'2px 8px',borderRadius:5}}>WHEN</span>
+                  <span style={{fontSize:13,fontWeight:500,color:'#fff'}}>{r.trigger}</span>
+                  <span style={{color:'#8892a4',fontSize:12}}>→</span>
+                  <span style={{fontSize:10,fontWeight:600,color:'#c084fc',background:'rgba(124,58,237,.1)',padding:'2px 8px',borderRadius:5}}>THEN</span>
+                  <span style={{fontSize:13,color:'#c9d1e0'}}>{r.action}</span>
+                  <span className="tag" style={{background:'#2a3348',color:'#8892a4',fontSize:10}}>{r.channel}</span>
+                </div>
+                <div style={{fontSize:11,color:'#8892a4',marginTop:4}}>{r.runs} total runs</div>
+              </div>
+              <button onClick={()=>setRules(rs=>rs.map(x=>x.id===r.id?{...x,active:!x.active}:x))}
+                style={{width:44,height:24,borderRadius:99,border:'none',cursor:'pointer',position:'relative',flexShrink:0,transition:'background .2s',background:r.active?'#4f6ef7':'#2a3348'}}>
+                <span style={{position:'absolute',top:2,width:20,height:20,borderRadius:'50%',background:'#fff',transition:'left .2s',left:r.active?22:2,boxShadow:'0 1px 4px rgba(0,0,0,.3)'}}></span>
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:18}}>
+        <div style={{fontSize:14,fontWeight:600,color:'#fff',marginBottom:14}}>Recent Activity Log</div>
+        {logs.map((l,i)=>(
+          <div key={i} style={{display:'flex',alignItems:'center',gap:12,padding:'8px 0',borderBottom:i<logs.length-1?'1px solid #2a3348':'none',fontSize:12}}>
+            <span style={{width:8,height:8,borderRadius:'50%',background:l.status==='success'?'#34d399':'#fbbf24',flexShrink:0,display:'inline-block'}}></span>
+            <span style={{color:'#8892a4',width:60,flexShrink:0}}>{l.time}</span>
+            <span style={{flex:1,color:'#fff'}}>{l.rule}</span>
+            <span style={{color:'#8892a4'}}>{l.contact}</span>
+            <span className="tag" style={{background:'#2a3348',color:'#8892a4',fontSize:10}}>{l.channel}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ─── SETTINGS ──────────────────────────────────────────────────────────────── */
+function Settings() {
+  const { toast } = useApp();
+  const [ws, setWs] = useState({name:'CareOps Clinic',email:'hello@careops.io',timezone:'America/New_York',address:'123 Main St, New York'});
+  return (
+    <div className="fade-up" style={{padding:24,maxWidth:700,display:'flex',flexDirection:'column',gap:18}}>
+      <h1 style={{fontSize:22,fontWeight:700,color:'#fff'}}>Settings</h1>
+      <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:20}}>
+        <div style={{fontSize:14,fontWeight:600,color:'#fff',marginBottom:16}}>Workspace</div>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:14}}>
+          {[['Business Name','name','text'],['Contact Email','email','email'],['Timezone','timezone','sel'],['Address','address','text']].map(([l,k,t])=>(
+            <div key={k}><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>{l}</label>
+              {t==='sel'?<select value={ws[k]} onChange={e=>setWs({...ws,[k]:e.target.value})}><option value="America/New_York">Eastern (ET)</option><option value="America/Los_Angeles">Pacific (PT)</option><option value="Asia/Kolkata">India (IST)</option></select>
+              :<input value={ws[k]} onChange={e=>setWs({...ws,[k]:e.target.value})} type={t} />}
+            </div>
+          ))}
+        </div>
+        <Btn onClick={()=>toast({icon:'✅',title:'Settings saved!'})}>Save Changes</Btn>
+      </div>
+      <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:20}}>
+        <div style={{fontSize:14,fontWeight:600,color:'#fff',marginBottom:14}}>Integrations</div>
+        {[['📧','SendGrid','Email','connected'],['💬','Twilio','SMS','connected'],['📅','Google Calendar','Calendar','disconnected'],['💾','AWS S3','Storage','disconnected']].map(([ico,name,type,status])=>(
+          <div key={name} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 0',borderBottom:'1px solid #2a3348'}}>
+            <div style={{display:'flex',alignItems:'center',gap:10}}>
+              <span style={{fontSize:18}}>{ico}</span>
+              <div><div style={{fontSize:13,fontWeight:500,color:'#fff'}}>{name}</div><div style={{fontSize:11,color:'#8892a4'}}>{type}</div></div>
+            </div>
+            <div style={{display:'flex',alignItems:'center',gap:10}}>
+              <span className="tag" style={{background:status==='connected'?'rgba(16,185,129,.1)':'#2a3348',color:status==='connected'?'#34d399':'#8892a4'}}>{status}</span>
+              <Btn size="sm" variant={status==='connected'?'danger':'secondary'} onClick={()=>toast({icon:'🔌',title:`${name} ${status==='connected'?'disconnected':'connecting…'}`})}>{status==='connected'?'Disconnect':'Connect'}</Btn>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div style={{background:'#1e2535',borderRadius:16,border:'1px solid #2a3348',padding:20}}>
+        <div style={{fontSize:14,fontWeight:600,color:'#fff',marginBottom:14}}>Staff</div>
+        {MOCK_STAFF.map(s=>(
+          <div key={s.id} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 0',borderBottom:'1px solid #2a3348'}}>
+            <Av name={s.name} color="#4f6ef7" size={8} />
+            <div style={{flex:1}}><div style={{fontSize:13,fontWeight:500,color:'#fff'}}>{s.name}</div><div style={{fontSize:11,color:'#8892a4'}}>{s.email}</div></div>
+            <div style={{display:'flex',gap:4}}>{s.perms.map(p=><span key={p} className="tag" style={{background:'#2a3348',color:'#8892a4',textTransform:'capitalize',fontSize:10}}>{p}</span>)}</div>
+          </div>
+        ))}
+        <div style={{marginTop:12}}><Btn variant="secondary" size="sm" onClick={()=>toast({icon:'✉️',title:'Invite sent!'})}>+ Invite Staff</Btn></div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── PUBLIC BOOKING PAGE ───────────────────────────────────────────────────── */
+function PublicBooking() {
+  const [step, setStep] = useState(0);
+  const [sel, setSel] = useState({service:null,slot:null,name:'',email:'',phone:''});
+  const [done, setDone] = useState(false);
+  if(done) return (
+    <div style={{minHeight:'100vh',background:'#0f1117',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+      <div className="fade-up" style={{background:'#1e2535',borderRadius:24,border:'1px solid #2a3348',padding:48,maxWidth:440,width:'100%',textAlign:'center',boxShadow:'0 24px 80px rgba(0,0,0,.5)'}}>
+        <div style={{width:72,height:72,borderRadius:'50%',background:'rgba(16,185,129,.15)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:36,margin:'0 auto 20px'}}>✅</div>
+        <h2 style={{fontSize:22,fontWeight:700,color:'#fff',marginBottom:8}}>Booking Confirmed!</h2>
+        <p style={{fontSize:13,color:'#8892a4',marginBottom:20}}>Confirmation sent to <strong style={{color:'#fff'}}>{sel.email}</strong>.<br/>Forms will arrive shortly. Reminder 24h before.</p>
+        <div style={{background:'#161b27',borderRadius:12,padding:14,fontSize:12,marginBottom:20}}>
+          {[['Service',sel.service?.name],['Duration',`${sel.service?.duration} mins`],['Time',sel.slot],['Location',sel.service?.location]].map(([l,v])=>(
+            <div key={l} style={{display:'flex',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid #2a3348',lastChild:{border:'none'}}}>
+              <span style={{color:'#8892a4'}}>{l}</span><span style={{color:'#fff',fontWeight:500}}>{v}</span>
+            </div>
+          ))}
+        </div>
+        <p style={{fontSize:11,color:'#8892a4'}}>Post-booking forms have been sent to your email. Please complete before appointment.</p>
+      </div>
+    </div>
+  );
+  return (
+    <div style={{minHeight:'100vh',background:'#0f1117',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+      <div style={{width:'100%',maxWidth:520}}>
+        <div style={{textAlign:'center',marginBottom:28}}>
+          <div className="grad-btn" style={{width:44,height:44,borderRadius:14,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:700,fontSize:20,margin:'0 auto 10px'}}>C</div>
+          <h1 style={{fontSize:18,fontWeight:700,color:'#fff'}}>Book an Appointment</h1>
+          <p style={{fontSize:12,color:'#8892a4',marginTop:4}}>CareOps Clinic · 123 Main St, New York</p>
+        </div>
+        <div style={{display:'flex',gap:4,marginBottom:22}}>
+          {['Service','Time','Details'].map((_,i)=><div key={i} style={{flex:1,height:5,borderRadius:99,background:i<=step?'#4f6ef7':'#2a3348',transition:'background .3s'}}></div>)}
+        </div>
+        <div style={{background:'#1e2535',borderRadius:20,border:'1px solid #2a3348',padding:24,boxShadow:'0 20px 60px rgba(0,0,0,.4)'}}>
+          {step===0&&(
+            <div className="fade-up">
+              <h2 style={{fontSize:15,fontWeight:600,color:'#fff',marginBottom:16}}>Choose a Service</h2>
+              <div style={{display:'flex',flexDirection:'column',gap:10}}>
+                {MOCK_SERVICES.map(s=>(
+                  <button key={s.id} onClick={()=>{setSel(x=>({...x,service:s}));setStep(1);}}
+                    style={{textAlign:'left',background:'#161b27',border:`1px solid ${sel.service?.id===s.id?'#4f6ef7':'#2a3348'}`,borderRadius:12,padding:14,cursor:'pointer',transition:'border-color .2s',fontFamily:'inherit'}}>
+                    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+                      <div><div style={{fontSize:13,fontWeight:500,color:'#fff'}}>{s.name}</div><div style={{fontSize:11,color:'#8892a4',marginTop:2}}>{s.duration} min · {s.location}</div></div>
+                      <div style={{fontSize:16,fontWeight:700,color:'#fff'}}>${s.price}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {step===1&&(
+            <div className="fade-up">
+              <h2 style={{fontSize:15,fontWeight:600,color:'#fff',marginBottom:16}}>Choose a Time</h2>
+              <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8}}>
+                {sel.service?.slots.map(slot=>(
+                  <button key={slot} onClick={()=>setSel(x=>({...x,slot}))}
+                    style={{padding:'11px 0',borderRadius:10,fontSize:12,fontWeight:500,cursor:'pointer',border:`1px solid ${sel.slot===slot?'#4f6ef7':'#2a3348'}`,
+                      background:sel.slot===slot?'linear-gradient(135deg,#4f6ef7,#7c3aed)':'#161b27',color:'#fff',fontFamily:'inherit',transition:'all .15s'}}>{slot}</button>
+                ))}
+              </div>
+              <div style={{display:'flex',gap:10,marginTop:18}}>
+                <Btn variant="secondary" onClick={()=>setStep(0)} style={{flex:1}}>← Back</Btn>
+                <Btn onClick={()=>sel.slot&&setStep(2)} disabled={!sel.slot} style={{flex:1}}>Continue →</Btn>
+              </div>
+            </div>
+          )}
+          {step===2&&(
+            <div className="fade-up" style={{display:'flex',flexDirection:'column',gap:14}}>
+              <h2 style={{fontSize:15,fontWeight:600,color:'#fff',marginBottom:4}}>Your Details</h2>
+              {[['Full Name','name','text','Jane Smith'],['Email Address','email','email','jane@email.com'],['Phone (optional)','phone','tel','+1 555-0100']].map(([l,k,t,ph])=>(
+                <div key={k}><label style={{fontSize:11,color:'#8892a4',display:'block',marginBottom:5}}>{l}</label><input value={sel[k]} onChange={e=>setSel(x=>({...x,[k]:e.target.value}))} placeholder={ph} type={t} /></div>
+              ))}
+              <div style={{background:'rgba(79,110,247,.06)',border:'1px solid rgba(79,110,247,.15)',borderRadius:8,padding:10,fontSize:11,color:'#8892a4'}}>
+                By booking, you'll receive a confirmation + post-booking forms via email/SMS.
+              </div>
+              <div style={{display:'flex',gap:10}}>
+                <Btn variant="secondary" onClick={()=>setStep(1)} style={{flex:1}}>← Back</Btn>
+                <Btn onClick={()=>sel.name&&sel.email&&setDone(true)} disabled={!sel.name||!sel.email} style={{flex:1}}>Confirm Booking ✓</Btn>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ─── APP SHELL ─────────────────────────────────────────────────────────────── */
+function AppShell() {
+  const [view, setView] = useState('dashboard');
+  const { toast } = useApp();
+  const views = { dashboard:<Dashboard setView={setView}/>, inbox:<Inbox/>, bookings:<Bookings/>, contacts:<Contacts/>, forms:<Forms/>, inventory:<Inventory/>, automation:<Automation/>, settings:<Settings/>, booking_page:<PublicBooking/> };
+  if(view==='booking_page') return views.booking_page;
+  return (
+    <div style={{display:'flex',height:'100vh',overflow:'hidden'}}>
+      <Sidebar view={view} setView={setView} onLogout={()=>window.location.reload()} />
+      <div style={{flex:1,overflowY:'auto',background:'#0f1117'}}>
+        <div style={{position:'sticky',top:0,zIndex:10,background:'rgba(15,17,23,.92)',backdropFilter:'blur(8px)',borderBottom:'1px solid #2a3348',padding:'10px 20px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+          <div style={{display:'flex',alignItems:'center',gap:8,fontSize:12}}>
+            <span className="pulse2" style={{width:7,height:7,borderRadius:'50%',background:'#34d399',display:'inline-block'}}></span>
+            <span style={{color:'#8892a4'}}>All systems operational</span>
+          </div>
+          <div style={{display:'flex',gap:8,alignItems:'center'}}>
+            <Btn size="sm" variant="ghost" onClick={()=>setView('booking_page')} style={{fontSize:11}}>🔗 Public Booking</Btn>
+            <button onClick={()=>toast({icon:'🔔',title:'No new alerts'})}
+              style={{position:'relative',width:34,height:34,borderRadius:8,background:'#1e2535',border:'1px solid #2a3348',cursor:'pointer',fontSize:15,display:'flex',alignItems:'center',justifyContent:'center'}}>
+              🔔<span style={{position:'absolute',top:-4,right:-4,width:16,height:16,borderRadius:'50%',background:'#ef4444',color:'#fff',fontSize:9,display:'flex',alignItems:'center',justifyContent:'center',fontWeight:700}}>3</span>
+            </button>
+          </div>
+        </div>
+        {views[view] || views.dashboard}
+      </div>
+    </div>
+  );
+}
+
+/* ─── ROOT ──────────────────────────────────────────────────────────────────── */
+function App() {
+  const [page, setPage] = useState('landing');
+  const [toastMsg, setToastMsg] = useState(null);
+  const toast = useCallback(msg=>setToastMsg(msg),[]);
+  return (
+    <AppCtx.Provider value={{toast}}>
+      {page==='landing'&&<Landing onEnter={()=>setPage('onboarding')}/>}
+      {page==='onboarding'&&<Onboarding onDone={()=>setPage('app')}/>}
+      {page==='app'&&<AppShell/>}
+      {toastMsg&&<Toast msg={toastMsg} onClose={()=>setToastMsg(null)}/>}
+    </AppCtx.Provider>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
